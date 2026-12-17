@@ -1,15 +1,14 @@
-# Understanding an x86-64 Assembly Loop with NASM and GDB
+# Assembly Beginner Guide: A Simple Counter Program
 
-This guide explains a small Linux x86-64 assembly program that counts
-from `0` to `5`. It is written for beginners who want to understand what
-each instruction does, how the loop works, and how to inspect CPU
-registers and flags in GDB.
+This guide explains a small x86-64 Linux assembly program, how to run it, and how to watch it work step by step with GDB.
 
-## 1. The complete program
+---
 
-Save this as `loop.asm`:
+## 1. The Program
 
-``` asm
+Save this as `count.asm`:
+
+```nasm
 section .text
 global _start
 
@@ -27,421 +26,281 @@ loop:
     syscall
 ```
 
-The loop increases `RAX` until it reaches `5`. Once `RAX` equals `5`,
-the conditional jump is not taken and the program continues to the exit
-instructions.
+**What it does:** it counts from 1 up to 5, then exits.
 
-## 2. Important terms
+---
 
-### What is `RAX`?
+## 2. Explanation, Piece by Piece
 
-`RAX` is a 64-bit general-purpose CPU register. A register is a very
-small, very fast storage location inside the CPU. Assembly instructions
-can use registers to hold numbers and other data.
+### The setup
 
-For this example, we use `RAX` as our counter:
-
--   At the beginning, `RAX` is set to `0`.
--   Each `inc rax` instruction adds `1`.
--   The loop stops when `RAX` reaches `5`.
-
-### What is `RIP`?
-
-`RIP` is the instruction pointer in 64-bit x86. It holds the address of
-the next instruction the CPU will execute. When a jump is taken, the
-instruction pointer is changed to the target instruction's address.
-
-### What are CPU flags?
-
-Some instructions update special status bits called **flags**. These
-bits record information about an operation. Conditional jumps can check
-these flags to decide whether to jump.
-
-The **Zero Flag (`ZF`)** is especially important in this program:
-
--   `ZF = 1`: the result of the relevant operation was zero.
--   `ZF = 0`: the result was not zero.
-
-## 3. Understand each instruction
-
-### `section .text`
-
-``` asm
+```nasm
 section .text
-```
-
-The `.text` section contains the program's executable instructions.
-
-### `global _start`
-
-``` asm
 global _start
+_start:
 ```
 
-This makes the `_start` label visible to the linker. In this standalone
-Linux program, `_start` is the entry point where execution begins.
+- `section .text` means "this part holds the program's instructions."
+- `global _start` tells the system where the program begins.
+- `_start:` is a **label**, a name for a spot in the code. Execution starts here.
 
-### `xor rax, rax`
+### Registers
 
-``` asm
+`rax` and `rdi` are **registers**. Think of them as tiny, super-fast variables built into the CPU.
+
+### Step 1: Set RAX to 0
+
+```nasm
 xor rax, rax
 ```
 
-`xor` is the bitwise exclusive-OR instruction. Each bit is compared with
-the corresponding bit in the other operand. XOR produces `0` when the
-two bits are the same.
+XOR-ing a value with itself always gives 0, so this sets `rax = 0`. It is a common trick because it is faster than `mov rax, 0`.
 
-Because both operands are the same register, every bit is XORed with
-itself:
+### Step 2: The loop
 
-``` text
-RAX before: 101010...  (any 64-bit value)
-XOR with:   101010...
-Result:     000000...  (all 64 bits are zero)
+```nasm
+loop:
+    inc rax
+    cmp rax, 5
+    jnz loop
 ```
 
-Therefore:
+- `inc rax` adds 1 to `rax`.
+- `cmp rax, 5` compares `rax` with 5. The result is remembered in CPU **flags**.
+- `jnz loop` means "jump if not zero": if the two values were **not equal**, jump back to `loop`.
 
-``` asm
-xor rax, rax
-```
+How `rax` changes:
 
-sets `RAX` to `0`.
+| Pass | rax after `inc` | Equal to 5? | Action |
+|------|-----------------|-------------|--------|
+| 1 | 1 | No | jump back |
+| 2 | 2 | No | jump back |
+| 3 | 3 | No | jump back |
+| 4 | 4 | No | jump back |
+| 5 | 5 | **Yes** | continue down |
 
-**Important:** This does not set `RAX` to `5`. To set it to five, use:
+### Step 3: Exit
 
-``` asm
-mov rax, 5
-```
-
-The difference is:
-
-  Instruction      Meaning
-  ---------------- --------------------------------------------
-  `xor rax, rax`   Set `RAX` to `0`
-  `mov rax, 5`     Put the number `5` into `RAX`
-  `inc rax`        Increase the current value in `RAX` by `1`
-
-Using `xor reg, reg` is a common way to clear a register.
-
-### `inc rax`
-
-``` asm
-inc rax
-```
-
-`inc` means **increment**. It adds one to the current value:
-
-``` text
-If RAX = 0, after inc RAX = 1
-If RAX = 1, after inc RAX = 2
-If RAX = 2, after inc RAX = 3
-```
-
-It does not set the counter to one every time. It adds one to whatever
-value is already there.
-
-### `cmp rax, 5`
-
-``` asm
-cmp rax, 5
-```
-
-`cmp` means **compare**. It compares its operands by conceptually
-subtracting the second operand from the first:
-
-``` text
-RAX - 5
-```
-
-It updates CPU flags based on that subtraction, but it does **not**
-store the subtraction result back into `RAX`.
-
-Examples:
-
--   If `RAX = 3`, the comparison is like `3 - 5`, which is not zero, so
-    `ZF = 0`.
--   If `RAX = 5`, the comparison is like `5 - 5 = 0`, so `ZF = 1`.
-
-For this loop, the key question is whether `RAX` equals `5`.
-
-### `jnz loop`
-
-``` asm
-jnz loop
-```
-
-`jnz` means **jump if not zero**. It checks the Zero Flag:
-
--   If `ZF = 0`, it jumps to the `loop` label.
--   If `ZF = 1`, it does not jump and execution continues with the next
-    instruction.
-
-Because `cmp rax, 5` sets `ZF = 1` when `RAX` equals five, the loop
-stops at that point.
-
-`jnz` is also commonly described as "jump if not equal" after a
-comparison. In this example, `jnz` and `jne` have the same condition.
-
-## 4. How the loop works, step by step
-
-The loop begins with `RAX = 0`.
-
-Each round runs these instructions in order:
-
-1.  `inc rax` --- add one to the counter.
-2.  `cmp rax, 5` --- compare the counter with five.
-3.  `jnz loop` --- jump back if the counter is not equal to five.
-
-  ------------------------------------------------------------------------
-            Round     `RAX` after Comparison        `ZF` after Does `jnz`
-                        `inc rax`                        `cmp` jump?
-  --------------- --------------- ------------ --------------- -----------
-                1               1 `1` compared               0 Yes
-                                  with `5`                     
-
-                2               2 `2` compared               0 Yes
-                                  with `5`                     
-
-                3               3 `3` compared               0 Yes
-                                  with `5`                     
-
-                4               4 `4` compared               0 Yes
-                                  with `5`                     
-
-                5               5 `5` compared               1 No
-                                  with `5`                     
-  ------------------------------------------------------------------------
-
-Notice that `RAX` is incremented **before** it is compared. That is why
-the values tested by `cmp` are `1, 2, 3, 4, 5`, not `0, 1, 2, 3, 4`.
-
-### A simple flow
-
-``` text
-Start
-  |
-  v
-RAX = 0
-  |
-  v
-RAX = RAX + 1
-  |
-  v
-Compare RAX with 5
-  |
-  v
-Is RAX equal to 5?
-  |             |
- No             Yes
-  |              |
-  v              v
-Jump to loop   Continue to exit
-```
-
-## 5. Why do we need the exit instructions?
-
-``` asm
+```nasm
 mov rax, 60
 xor rdi, rdi
 syscall
 ```
 
-These instructions are for exiting the program on Linux x86-64:
+Without this, the program would run into random memory and crash. Here you ask the operating system to end the program:
 
--   `mov rax, 60` puts the Linux `exit` system-call number in `RAX`.
--   `xor rdi, rdi` sets the exit status argument to `0`, meaning
-    successful completion.
--   `syscall` asks the operating system to perform the system call.
+- `mov rax, 60` puts 60 in `rax`. On 64-bit Linux, **60 means "exit"**.
+- `xor rdi, rdi` sets `rdi = 0`, the exit status (0 means success).
+- `syscall` hands control to the operating system, which does what you asked.
 
-These instructions run only after the loop finishes. Without a proper
-exit path, a standalone program could continue into unintended
-instructions after the loop.
+### Big picture
 
-## 6. Assemble and link with NASM
-
-Run these commands in a Linux terminal in the directory where `loop.asm`
-is saved.
-
-### Step 1: Assemble the source
-
-``` bash
-nasm -f elf64 loop.asm -o loop.o
+```
+rax = 0
+repeat: add 1, check if it's 5
+when it's 5: exit
 ```
 
-What the options mean:
+Roughly the same thing in C:
 
--   `nasm`: runs the Netwide Assembler.
--   `-f elf64`: creates a 64-bit ELF object file for Linux.
--   `loop.asm`: the assembly source file.
--   `-o loop.o`: names the output object file `loop.o`.
-
-### Step 2: Link the object file
-
-``` bash
-ld loop.o -o loop
+```c
+int i = 0;
+do {
+    i++;
+} while (i != 5);
+return 0;
 ```
 
-The linker turns the object file into an executable named `loop`.
+---
 
-### Step 3: Run it
+## 3. How to Run It
 
-``` bash
-./loop
+This program uses Linux system calls, so it runs on **Linux** (not directly on Windows or Mac).
+
+### Step 1: Install NASM and the linker
+
+```bash
+sudo apt update
+sudo apt install nasm binutils
+```
+
+On Fedora: `sudo dnf install nasm binutils`
+
+### Step 2: Save your code
+
+```bash
+nano count.asm
+```
+
+Paste the code, then press `Ctrl+O`, `Enter` to save, and `Ctrl+X` to exit.
+
+### Step 3: Assemble, link, run
+
+```bash
+nasm -f elf64 count.asm -o count.o
+ld count.o -o count
+./count
+```
+
+- `nasm` turns your text into machine code (`count.o`).
+- `ld` turns that into a runnable program (`count`).
+- `./count` runs it.
+
+### Step 4: Check the result
+
+The program prints nothing, so check the exit status:
+
+```bash
 echo $?
 ```
 
-The program should finish immediately. `echo $?` prints the exit status
-of the most recently run program; here it should be `0`.
+You should see `0`.
 
-## 7. Debug the program with GDB
+### No Linux?
 
-Start GDB:
+- **Windows:** run `wsl --install` in PowerShell, then follow the steps above inside Ubuntu.
+- **Mac:** this exact code will not run natively. Use a Linux virtual machine or an online Linux environment.
 
-``` bash
-gdb -q ./loop
+### Common errors
+
+| Error | Meaning / Fix |
+|-------|---------------|
+| `nasm: command not found` | NASM is not installed. Redo Step 1. |
+| `Segmentation fault` | The exit part of the code is missing or mistyped. |
+
+### Experiments
+
+- Change `5` to `10` and rebuild.
+- Replace `xor rdi, rdi` with `mov rdi, 7`, rebuild, run, then `echo $?`. You should see `7`.
+
+---
+
+## 4. Debugging with GDB
+
+GDB lets you pause the program and watch `rax` change after each instruction.
+
+### Step 1: Install GDB
+
+```bash
+sudo apt install gdb
 ```
 
-Enter the following commands at the `(gdb)` prompt.
+### Step 2: Rebuild with debug info
 
-### Step 1: Set a breakpoint
+Add `-g -F dwarf` so GDB can show your source lines:
 
-``` gdb
+```bash
+nasm -f elf64 -g -F dwarf count.asm -o count.o
+ld count.o -o count
+```
+
+### Step 3: Start GDB
+
+```bash
+gdb ./count
+```
+
+You will see a `(gdb)` prompt. Type commands there.
+
+### Step 4: Set a breakpoint and run
+
+```
 break _start
-```
-
-A breakpoint tells GDB to pause execution at `_start`.
-
-### Step 2: Start the program
-
-``` gdb
 run
 ```
 
-GDB should stop at `_start` before executing the first instruction.
+The program stops at the very first instruction, before anything has run.
 
-### Step 3: Display the next instruction
+### Step 5: Step through and watch rax
 
-``` gdb
-display/i $rip
+```
+stepi
+info registers rax
 ```
 
-`$rip` is the instruction pointer. The `i` format tells GDB to display
-the instruction at that address.
+- `stepi` (or `si`) runs **one instruction**.
+- `info registers rax` shows the current value of `rax`.
+- Pressing **Enter** alone repeats the last command.
 
-### Step 4: Display `RAX` as a decimal number
+### See everything at once
 
-``` gdb
-display/d $rax
+```
+layout regs
 ```
 
-This asks GDB to show the decimal value of `RAX` each time execution
-stops.
+This opens a split screen with registers and code, updating as you step. Press `Ctrl+X` then `A` to leave it.
 
-### Step 5: Display the flags in binary
+### What you should see
 
-``` gdb
-display/t $eflags
+| After this instruction | rax |
+|---|---|
+| `xor rax, rax` | 0 |
+| `inc rax` (1st time) | 1 |
+| `cmp rax, 5` | 1 (unchanged, only flags change) |
+| `jnz loop` | jumps back |
+| `inc rax` (2nd time) | 2 |
+| ... | ... |
+| `inc rax` (5th time) | 5 |
+
+On the 5th pass, `jnz` does **not** jump, and the program continues to the exit code.
+
+### Skip past the loop
+
+First list the instructions and their addresses:
+
+```
+disassemble
 ```
 
-The `t` format displays a value in binary. On x86-64, GDB commonly
-exposes the flags register as `$eflags` or `$eflags`/`$rflags` depending
-on the target and GDB version. If `$eflags` is not accepted, try:
+Pick the address of the instruction right after `jnz loop` (the `mov rax, 60` line), then:
 
-``` gdb
-info registers eflags
 ```
-
-You can inspect the available registers with:
-
-``` gdb
-info registers
-```
-
-### Step 6: Execute one machine instruction
-
-``` gdb
-si
-```
-
-`si` means **step instruction**. It executes one machine instruction and
-then pauses again. Repeat it to follow the program one instruction at a
-time.
-
-You can also use:
-
-``` gdb
-info registers rax rip eflags
-```
-
-to inspect the counter, instruction pointer, and flags together.
-
-### Step 7: Continue to the next breakpoint or program exit
-
-``` gdb
+break *ADDRESS
 continue
+info registers rax
 ```
 
-`continue` resumes execution until another breakpoint is hit or the
-program exits.
+Replace `ADDRESS` with the real address shown (for example `0x401000+12`, or the full address from `disassemble`). You should see `rax = 5`.
 
-**Tip:** `display` commands remain active during the GDB session. To
-stop automatically displaying an expression, use `info display` to find
-its number and `undisplay NUMBER` to remove it.
+> Note: with this exact code, that instruction sits 12 bytes after `_start`, so `break *_start+12` also works.
 
-## 8. What should you look for in GDB?
+### Check the flags
 
-Pay attention to these points:
+Right after the final `cmp`, run:
 
-1.  Before `xor rax, rax` executes, `RAX` may contain an unspecified
-    value.
-2.  After `xor rax, rax`, `RAX` is `0`.
-3.  After each `inc rax`, the value increases by one.
-4.  After `cmp rax, 5`, check the Zero Flag.
-5.  When `RAX = 5`, `ZF` becomes `1`.
-6.  `jnz loop` is not taken when `ZF = 1`, so execution reaches the exit
-    instructions.
+```
+p $eflags
+```
 
-Remember that `inc` also changes some flags, but the `cmp` instruction
-immediately afterward sets the Zero Flag based on the comparison.
-Therefore, the `jnz` in this loop uses the flag produced by `cmp`.
+You will see `ZF` (the zero flag) is set. That is exactly why `jnz` stops jumping.
 
-## 9. Common beginner mistakes
+### Useful GDB commands
 
--   **Thinking `xor rax, rax` means `RAX = 5`:** It actually clears
-    `RAX` to zero.
--   **Thinking `cmp` stores a subtraction result:** It updates flags but
-    leaves `RAX` unchanged.
--   **Thinking `jnz` always jumps:** It jumps only when `ZF = 0`.
--   **Forgetting instruction order:** `inc` happens before `cmp`, so the
-    first compared value is `1`.
--   **Confusing `RIP` with `RAX`:** `RIP` tracks the next instruction;
-    `RAX` is the register being used as the counter.
--   **Expecting the loop to print numbers:** This program does not print
-    anything. It changes a register and then exits.
+| Command | What it does |
+|---|---|
+| `break _start` | pause at the start |
+| `run` | start the program |
+| `si` | run one instruction |
+| `info registers` | show all registers |
+| `info registers rax` | show only rax |
+| `p $rax` | print rax |
+| `p $eflags` | show the flags |
+| `disassemble` | list instructions with addresses |
+| `layout regs` | split screen with live registers |
+| `continue` | run until next breakpoint or the end |
+| `quit` | leave GDB |
 
-## 10. Practice exercises
+---
 
-Try each change and predict what will happen before running it:
+## 5. Quick Cheat Sheet
 
-1.  Change `cmp rax, 5` to `cmp rax, 3`. When will the loop stop?
-2.  Replace `xor rax, rax` with `mov rax, 2`. Which values will be
-    compared?
-3.  Change `jnz loop` to `jz loop`. Why does the program behave
-    differently?
-4.  In GDB, step over `cmp rax, 5` when `RAX` is `4`, then when `RAX` is
-    `5`. Compare the Zero Flag in both cases.
+| Instruction | Meaning |
+|---|---|
+| `xor rax, rax` | set rax to 0 |
+| `inc rax` | add 1 to rax |
+| `cmp a, b` | compare a and b (sets flags) |
+| `jnz label` | jump to label if not equal |
+| `mov rax, 60` | put 60 in rax (exit syscall number) |
+| `syscall` | ask the OS to do the job in rax |
 
-## Key takeaway
-
-The loop demonstrates three important ideas in assembly:
-
--   **Registers hold values:** `RAX` is used as a counter.
--   **Comparisons set flags:** `cmp rax, 5` updates the CPU flags based
-    on the comparison.
--   **Conditional jumps control flow:** `jnz loop` repeats the loop
-    while the counter is not equal to five.
-
-Once you understand how `RAX`, `CMP`, `ZF`, and `JNZ` work together, you
-have a foundation for understanding loops and conditional branches in
-x86-64 assembly.
+Happy learning!
